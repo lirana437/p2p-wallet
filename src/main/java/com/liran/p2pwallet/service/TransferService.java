@@ -3,27 +3,34 @@ package com.liran.p2pwallet.service;
 
 import com.liran.p2pwallet.dto.request.CreateTransferRequest;
 import com.liran.p2pwallet.dto.request.DepositRequest;
+import com.liran.p2pwallet.dto.response.LedgerEntryResponse;
 import com.liran.p2pwallet.dto.response.TransferResponse;
-import com.liran.p2pwallet.entity.Transfer;
-import com.liran.p2pwallet.entity.Wallet;
+import com.liran.p2pwallet.entity.*;
+import com.liran.p2pwallet.entity.enums.EntryType;
 import com.liran.p2pwallet.entity.enums.TransferStatus;
 import com.liran.p2pwallet.exception.InsufficientFundsException;
 import com.liran.p2pwallet.exception.InvalidTransferException;
 import com.liran.p2pwallet.exception.ResourceNotFoundException;
+import com.liran.p2pwallet.repository.IdempotencyKeyRepository;
+import com.liran.p2pwallet.repository.LedgerEntryRepository;
 import com.liran.p2pwallet.repository.TransferRepository;
 import com.liran.p2pwallet.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class TransferService {
     private final TransferRepository transferRepository;
     private final WalletRepository walletRepository;
+    private final LedgerEntryRepository ledgerEntryRepository;
+    private final IdempotencyKeyRepository idempotencyKeyRepository;
+    private final ObjectMapper objectMapper;
 
     private TransferResponse mapToResponse(Transfer transfer){
         return TransferResponse.builder()
@@ -36,6 +43,17 @@ public class TransferService {
                 .createdAt(transfer.getCreatedAt())
                 .build();
     }
+    private LedgerEntryResponse mapToResponse(LedgerEntry ledgerEntry){
+        return LedgerEntryResponse.builder()
+                .id(ledgerEntry.getId())
+                .walletId(ledgerEntry.getWallet().getId())
+                .transferId(ledgerEntry.getTransfer().getId())
+                .amount(ledgerEntry.getAmount())
+                .entryType(ledgerEntry.getEntryType())
+                .createdAt(ledgerEntry.getCreatedAt())
+                .build();
+    }
+
     private Transfer mapToEntity(CreateTransferRequest request, Wallet source, Wallet target){
         return Transfer.builder()
                 .sourceWallet(source)
@@ -52,8 +70,39 @@ public class TransferService {
                 .currency(request.getCurrency())
                 .build();
     }
+    private LedgerEntry mapToEntity(Transfer transfer,Wallet wallet, EntryType entryType){
+        return LedgerEntry.builder()
+                .wallet(wallet)
+                .transfer(transfer)
+                .amount(transfer.getAmount())
+                .entryType(entryType)
+                .build();
+    }
+
+    private Optional<TransferResponse> findExistingResponse(String idempotencyKey, Long userId){
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            return Optional.empty();
+        }
+        IdempotencyKeyId keyId = new IdempotencyKeyId(idempotencyKey, userId);
+        return idempotencyKeyRepository.findById(keyId)
+                .map(existing -> objectMapper.readValue(existing.getResponsePayload(), TransferResponse.class));
+    }
+    private void saveIdempotencyKey(String idempotencyKey, User user, TransferResponse response) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            return;
+        }
+        IdempotencyKeyId keyId = new IdempotencyKeyId(idempotencyKey, user.getId());
+        String payload = objectMapper.writeValueAsString(response);
+        IdempotencyKey record = IdempotencyKey.builder()
+                .id(keyId)
+                .user(user)
+                .responsePayload(payload)
+                .build();
+        idempotencyKeyRepository.save(record);
+    }
+
     @Transactional
-    public TransferResponse createTransfer(CreateTransferRequest request){
+    public TransferResponse createTransfer(CreateTransferRequest request, String idempotencyKey){
         if (request.getSourceWalletId().equals(request.getTargetWalletId())) {
             throw new InvalidTransferException("Cannot transfer funds to the same wallet");
         }
@@ -72,6 +121,10 @@ public class TransferService {
             source = walletRepository.findByIdWithLock(request.getSourceWalletId())
                     .orElseThrow(() -> new ResourceNotFoundException("Wallet not found with id: " + request.getSourceWalletId()));
         }
+        Optional<TransferResponse> existingResponse = findExistingResponse(idempotencyKey, source.getUser().getId());
+        if (existingResponse.isPresent()) {
+            return existingResponse.get();
+        }
         if (!source.getCurrency().equals(target.getCurrency()) || !source.getCurrency().equals(request.getCurrency())) {
             throw new InvalidTransferException("Currency mismatch between wallets and transfer request");
         }
@@ -84,14 +137,25 @@ public class TransferService {
         walletRepository.save(target);
         Transfer transfer = mapToEntity(request,source,target);
         transfer.setStatus(TransferStatus.COMPLETED);
-        TransferResponse transferResponse = mapToResponse(transferRepository.save(transfer));
+        Transfer savedTransfer =transferRepository.save(transfer);
+        TransferResponse transferResponse = mapToResponse(savedTransfer);
+        LedgerEntry ledgerEntrySource = mapToEntity(savedTransfer,savedTransfer.getSourceWallet(),EntryType.DEBIT);
+        LedgerEntry ledgerEntryTarget = mapToEntity(savedTransfer,savedTransfer.getTargetWallet(),EntryType.CREDIT);
+        ledgerEntryRepository.save(ledgerEntrySource);
+        ledgerEntryRepository.save(ledgerEntryTarget);
+        saveIdempotencyKey(idempotencyKey, source.getUser(), transferResponse);
         return transferResponse;
     }
 
     @Transactional
-    public TransferResponse deposit(DepositRequest request){
+    public TransferResponse deposit(DepositRequest request, String idempotencyKey){
         Wallet wallet = walletRepository.findByIdWithLock(request.getTargetWalletId())
                 .orElseThrow(() -> new ResourceNotFoundException("Wallet not found with id: " + request.getTargetWalletId()));
+
+        Optional<TransferResponse> existingResponse = findExistingResponse(idempotencyKey, wallet.getUser().getId());
+        if (existingResponse.isPresent()) {
+            return existingResponse.get();
+        }
         if (!wallet.getCurrency().equals(request.getCurrency())) {
             throw new InvalidTransferException("Currency mismatch between wallet and deposit request");
         }
@@ -99,7 +163,11 @@ public class TransferService {
         walletRepository.save(wallet);
         Transfer transfer = mapToEntity(request, wallet);
         transfer.setStatus(TransferStatus.COMPLETED);
-        TransferResponse transferResponse = mapToResponse(transferRepository.save(transfer));
+        Transfer savedTransfer =transferRepository.save(transfer);
+        TransferResponse transferResponse = mapToResponse(savedTransfer);
+        LedgerEntry ledgerEntry = mapToEntity(savedTransfer,transfer.getTargetWallet(),EntryType.CREDIT);
+        ledgerEntryRepository.save(ledgerEntry);
+        saveIdempotencyKey(idempotencyKey, wallet.getUser(), transferResponse);
         return transferResponse;
     }
 
@@ -115,5 +183,18 @@ public class TransferService {
         }
         return transferRepository.findAllBySourceWalletIdOrTargetWalletIdOrderByCreatedAtDesc(id,id).stream().map(this::mapToResponse).toList();
     }
+
+    @Transactional(readOnly = true)
+    public List<LedgerEntryResponse> getLedgerEntriesByWalletId(Long walletId) {
+        if (!walletRepository.existsById(walletId)) {
+            throw new ResourceNotFoundException("Wallet not found with id: " + walletId);
+        }
+        return ledgerEntryRepository.findAllByWalletIdOrderByCreatedAtDesc(walletId)
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+
 
 }
