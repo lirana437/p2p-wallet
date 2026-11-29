@@ -35,6 +35,17 @@ public class GlobalExceptionHandler {
                 errors
         );
     }
+    @ExceptionHandler({InsufficientFundsException.class,InvalidTransferException.class})
+    public ResponseEntity<ErrorResponse> handleInsufficientError(
+            RuntimeException e, HttpServletRequest request){
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                e.getMessage(),
+                request.getRequestURI(),
+                null);
+    }
+
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(
             Exception e, HttpServletRequest request){
