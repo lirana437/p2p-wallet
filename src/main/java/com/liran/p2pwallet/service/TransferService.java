@@ -16,6 +16,7 @@ import com.liran.p2pwallet.repository.LedgerEntryRepository;
 import com.liran.p2pwallet.repository.TransferRepository;
 import com.liran.p2pwallet.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -102,7 +103,7 @@ public class TransferService {
     }
 
     @Transactional
-    public TransferResponse createTransfer(CreateTransferRequest request, String idempotencyKey){
+    public TransferResponse createTransfer(CreateTransferRequest request, String idempotencyKey, User currentUser){
         if (request.getSourceWalletId().equals(request.getTargetWalletId())) {
             throw new InvalidTransferException("Cannot transfer funds to the same wallet");
         }
@@ -121,6 +122,7 @@ public class TransferService {
             source = walletRepository.findByIdWithLock(request.getSourceWalletId())
                     .orElseThrow(() -> new ResourceNotFoundException("Wallet not found with id: " + request.getSourceWalletId()));
         }
+        validateWalletOwnership(source,currentUser,"You are not authorized to transfer from this wallet");
         Optional<TransferResponse> existingResponse = findExistingResponse(idempotencyKey, source.getUser().getId());
         if (existingResponse.isPresent()) {
             return existingResponse.get();
@@ -148,10 +150,10 @@ public class TransferService {
     }
 
     @Transactional
-    public TransferResponse deposit(DepositRequest request, String idempotencyKey){
+    public TransferResponse deposit(DepositRequest request, String idempotencyKey, User currentUser){
         Wallet wallet = walletRepository.findByIdWithLock(request.getTargetWalletId())
                 .orElseThrow(() -> new ResourceNotFoundException("Wallet not found with id: " + request.getTargetWalletId()));
-
+        validateWalletOwnership(wallet,currentUser,"You are not authorized to deposit to this wallet");
         Optional<TransferResponse> existingResponse = findExistingResponse(idempotencyKey, wallet.getUser().getId());
         if (existingResponse.isPresent()) {
             return existingResponse.get();
@@ -172,27 +174,39 @@ public class TransferService {
     }
 
     @Transactional(readOnly = true)
-    public TransferResponse getTransferById(Long id){
-        return mapToResponse(transferRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Transfer not found with id: " + id)));
+    public TransferResponse getTransferById(Long id, User currentUser){
+        Transfer transfer = transferRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Transfer not found with id: " + id));
+        boolean isSourceOwner = transfer.getSourceWallet() != null && transfer.getSourceWallet().getUser().getId().equals(currentUser.getId());
+        boolean isTargetOwner = transfer.getTargetWallet().getUser().getId().equals(currentUser.getId());
+        if (!isSourceOwner && !isTargetOwner) {
+            throw new AccessDeniedException("You are not authorized to view this transfer");
+        }
+        return mapToResponse(transfer);
     }
 
     @Transactional(readOnly = true)
-    public List<TransferResponse> getTransfersByWalletId(Long id){
-        if(!walletRepository.existsById(id)){
-            throw new ResourceNotFoundException("Wallet not found with id: "+id);
-        }
+    public List<TransferResponse> getTransfersByWalletId(Long id, User currentUser){
+        Wallet wallet = walletRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Wallet not found with id: " + id));
+        validateWalletOwnership(wallet,currentUser,"You do not own this wallet");
         return transferRepository.findAllBySourceWalletIdOrTargetWalletIdOrderByCreatedAtDesc(id,id).stream().map(this::mapToResponse).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<LedgerEntryResponse> getLedgerEntriesByWalletId(Long walletId) {
-        if (!walletRepository.existsById(walletId)) {
-            throw new ResourceNotFoundException("Wallet not found with id: " + walletId);
-        }
+    public List<LedgerEntryResponse> getLedgerEntriesByWalletId(Long walletId, User currentUser) {
+        Wallet wallet = walletRepository.findById(walletId)
+                .orElseThrow(() -> new ResourceNotFoundException("Wallet not found with id: " + walletId));
+        validateWalletOwnership(wallet,currentUser,"You do not own this wallet");
         return ledgerEntryRepository.findAllByWalletIdOrderByCreatedAtDesc(walletId)
                 .stream()
                 .map(this::mapToResponse)
                 .toList();
+    }
+
+    private void validateWalletOwnership(Wallet wallet, User currentUser,String message) {
+        if (!wallet.getUser().getId().equals(currentUser.getId())) {
+            throw new AccessDeniedException(message);
+        }
     }
 
 

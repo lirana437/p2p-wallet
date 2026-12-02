@@ -6,9 +6,9 @@ import com.liran.p2pwallet.entity.User;
 import com.liran.p2pwallet.entity.Wallet;
 import com.liran.p2pwallet.exception.DuplicateResourceException;
 import com.liran.p2pwallet.exception.ResourceNotFoundException;
-import com.liran.p2pwallet.repository.UserRepository;
 import com.liran.p2pwallet.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,7 +18,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class WalletService {
     private final WalletRepository walletRepository;
-    private final UserRepository userRepository;
+
 
     private Wallet mapToEntity(CreateWalletRequest createWalletRequest, User user){
         return Wallet.builder()
@@ -38,14 +38,12 @@ public class WalletService {
     }
 
     @Transactional
-    public WalletResponse createWallet(CreateWalletRequest createWalletRequest){
-        User user = userRepository.findById(createWalletRequest.getUserId())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + createWalletRequest.getUserId()));
-
+    public WalletResponse createWallet(CreateWalletRequest createWalletRequest, User currentUser){
+        validateUser(createWalletRequest.getUserId(),currentUser,"You are not authorized to create a wallet for another user");
         if(walletRepository.existsByUserIdAndCurrency(createWalletRequest.getUserId(),createWalletRequest.getCurrency())){
             throw new DuplicateResourceException("User already has a wallet for currency: " + createWalletRequest.getCurrency());
         }
-        Wallet wallet= mapToEntity(createWalletRequest,user);
+        Wallet wallet= mapToEntity(createWalletRequest,currentUser);
         Wallet savedWallet = walletRepository.save(wallet);
         WalletResponse walletResponse= mapToResponse(savedWallet);
         return walletResponse;
@@ -53,19 +51,25 @@ public class WalletService {
     }
 
     @Transactional(readOnly = true)
-    public WalletResponse getWalletById(Long id){
-        WalletResponse walletResponse = mapToResponse(walletRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Wallet not found with id: " + id)));
+    public WalletResponse getWalletById(Long id, User currentUser){
+        Wallet wallet = walletRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Wallet not found with id: " + id));
+        validateUser(wallet.getUser().getId(),currentUser,"You are not authorized to view this wallet");
+        WalletResponse walletResponse = mapToResponse(wallet);
         return walletResponse;
     }
 
     @Transactional(readOnly = true)
-    public List<WalletResponse> getWalletsByUserId(Long userId){
-        if(!userRepository.existsById(userId)){
-            throw new ResourceNotFoundException("User not found with id: "+userId);
-        }
+    public List<WalletResponse> getWalletsByUserId(Long userId, User currentUser){
+        validateUser(userId,currentUser,"You are not authorized to view wallets for another user");
         return walletRepository.getWalletsByUserId(userId)
                 .stream().map(this::mapToResponse).toList();
 
+    }
+
+    private void validateUser(Long userId,User currentUser,String message){
+        if(!currentUser.getId().equals(userId)){
+            throw new AccessDeniedException(message);
+        }
     }
 }
