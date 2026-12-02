@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -35,6 +36,13 @@ public class GlobalExceptionHandler {
                 errors
         );
     }
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(
+            AccessDeniedException e,HttpServletRequest request
+    ){
+        return buildResponse(HttpStatus.FORBIDDEN,e.getMessage(),request.getRequestURI(),null);
+    }
+
     @ExceptionHandler({InsufficientFundsException.class,InvalidTransferException.class})
     public ResponseEntity<ErrorResponse> handleInsufficientError(
             RuntimeException e, HttpServletRequest request){

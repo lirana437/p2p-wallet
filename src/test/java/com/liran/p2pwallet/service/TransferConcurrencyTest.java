@@ -80,7 +80,8 @@ public class TransferConcurrencyTest {
                     startLatch.await();
                     transferService.createTransfer(
                             new CreateTransferRequest(source.getId(), target.getId(), new BigDecimal("100.00"), Currency.ILS),
-                            null
+                            null,
+                            sender
                     );
                     successCount.incrementAndGet();
                 } catch (InsufficientFundsException e) {
@@ -137,7 +138,8 @@ public class TransferConcurrencyTest {
                         startLatch.await();
                         transferService.createTransfer(
                         new CreateTransferRequest(wallet1.getId(), wallet2.getId(), new BigDecimal("100.00"), Currency.ILS),
-                        null);
+                        null,
+                                sender);
                     }
                     catch (Exception e) {
                         unexpectedErrors.incrementAndGet();
@@ -151,7 +153,8 @@ public class TransferConcurrencyTest {
                     startLatch.await();
                     transferService.createTransfer(
                             new CreateTransferRequest(wallet2.getId(), wallet1.getId(), new BigDecimal("100.00"), Currency.ILS),
-                            null);
+                            null,
+                            receiver);
                 } catch (Exception e) {
                     unexpectedErrors.incrementAndGet();
                 }
@@ -203,7 +206,7 @@ public class TransferConcurrencyTest {
                 readyLatch.countDown();
                 try {
                     startLatch.await();
-                    var response = transferService.createTransfer(new CreateTransferRequest(wallet1.getId(), wallet2.getId(), new BigDecimal("100"), Currency.ILS), "test1");
+                    var response = transferService.createTransfer(new CreateTransferRequest(wallet1.getId(), wallet2.getId(), new BigDecimal("100"), Currency.ILS), "test1",sender);
                     returnedIds.add(response.getId());
                     successCount.incrementAndGet();
                 } catch (Exception e) {
