@@ -9,7 +9,7 @@ A backend financial ledger and peer-to-peer (P2P) money transfer engine built wi
 - **Security:** Spring Security, Stateless JWT Authentication (`jjwt`), Argon2 Password Hashing
 - **Database & Migrations:** PostgreSQL 16, Flyway
 - **Testing:** JUnit 5, Mockito, Spring MockMvc (End-to-End Integration & Concurrency Testing)
-- **Infrastructure & Tools:** Docker Compose, Maven, Lombok
+- **Infrastructure & Tools:** Docker Compose, Maven, Lombok, OpenAPI / Swagger UI (`springdoc-openapi`)
 
 ---
 
@@ -45,6 +45,8 @@ A backend financial ledger and peer-to-peer (P2P) money transfer engine built wi
    *(On Windows PowerShell/CMD, use `.\mvnw.cmd spring-boot:run`)*
 
    The API will be available at `http://localhost:8080`.
+   
+   Interactive API documentation (Swagger UI) is available at `http://localhost:8080/swagger-ui.html`.
 
 ---
 
@@ -103,4 +105,4 @@ The test suite covers three distinct verification layers against a real PostgreS
 
 - **Unit Tests (`TransferServiceTest`):** Validates core transfer rules, insufficient balance handling, currency mismatch rejection, and self-transfer prevention.
 - **Concurrency Tests (`TransferConcurrencyTest`):** Simulates multi-threaded concurrent transfers to verify optimistic locking (`@Version`) behavior under contention.
-- **End-to-End Integration Tests (`P2PWalletIntegrationTest`):** Exercises full HTTP user journeys through `MockMvc`—registration, JWT login, wallet creation
+- **End-to-End Integration Tests (`P2PWalletIntegrationTest`):** Exercises full HTTP user journeys through `MockMvc`—registration, JWT login, wallet creation, deposits, P2P transfers, idempotency replay, and ownership enforcement.
