@@ -1,9 +1,9 @@
 import { useState, type SubmitEvent } from 'react'
+import { type AuthPageProps } from '../types/auth'
 
-export function LoginPage(){
+export function LoginPage({onAuthSuccess}:AuthPageProps){
     const [email,setEmail]= useState('')
     const[password,setPassword] = useState('')
-    const[token,setToken] = useState<string | null>(null)
     const[loading,setLoading]= useState(false)
     const[error,setError] = useState<string | null>(null)
     const handleSubmit = async (e:SubmitEvent<HTMLFormElement>) =>{
@@ -22,8 +22,7 @@ export function LoginPage(){
                 throw new Error(`Login error ${response.status}`)
             }
             const data = await response.json()
-            setToken(data.token)
-            localStorage.setItem('token',data.token)
+            onAuthSuccess(data.token)
         }
         catch (err){
             setError(err instanceof Error ? err.message : 'UNKNOWN')
@@ -59,14 +58,6 @@ export function LoginPage(){
       </form>
 
       {error && <p style={{ color: 'red', marginTop: '12px' }}>{error}</p>}
-
-
-      {token && (
-        <div style={{ marginTop: '16px', padding: '10px', background: '#e8f5e9', wordBreak: 'break-all' }}>
-          <strong>Successful login ! Token:</strong>
-          <p>{token}</p>
-        </div>
-      )}
     </div>
     );
 }
