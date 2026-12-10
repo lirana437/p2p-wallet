@@ -1,0 +1,22 @@
+# Project Rules: p2p-wallet (P2P Digital Wallet & Ledger Engine)
+
+## Tech Stack
+- Java 21, Spring Boot (4.2.0 via spring-boot-starter-parent in `pom.xml`), Spring Web MVC, Spring Data JPA / Hibernate, Spring Validation.
+- Security: Spring Security (stateless JWT via jjwt 0.12.x, Argon2 password hashing). All endpoints except `/api/auth/**` and `POST /api/users` require `Authorization: Bearer <token>`.
+- Database: PostgreSQL 16 with Flyway migrations in `src/main/resources/db/migration`; `ddl-auto: validate`. Money is `BigDecimal` mapped to `NUMERIC(19, 4)` — never use `double` for amounts.
+- Build: Maven (`./mvnw` / `.\\mvnw.cmd` on Windows). Lombok is enabled as a compile-time annotation processor (configured in `pom.xml`). OpenAPI/Swagger UI via springdoc (`/swagger-ui.html`).
+
+## Architecture
+- Layered by package under root `com.liran.p2pwallet`: `controller` → `service` → `repository`, with `entity`, `dto.request`/`dto.response`, `config`, and `exception` packages.
+- Controllers: `AuthController`, `UserController`, `WalletController`, `TransferController`. Services: `AuthService`, `UserService`, `WalletService`, `TransferService`, `JwtService`.
+- Request/response DTOs live in `dto.request`/`dto.response` and use `jakarta.validation` annotations. HTTP error handling is centralized in `GlobalExceptionHandler` with custom exceptions (`ResourceNotFoundException`, `InsufficientFundsException`, `InvalidTransferException`, `DuplicateResourceException`).
+- Financial operations are `@Transactional` and must preserve double-entry bookkeeping: every deposit/transfer creates immutable `DEBIT` and `CREDIT` rows in `ledger_entries`.
+- Concurrency: use optimistic locking (`@Version`) on `Wallet` entities to prevent double-spending.
+- Idempotency: mutating financial endpoints require an `Idempotency-Key` header; store results in `idempotency_keys` (composite PK `(user_id, key_value)`) so retries never execute a transaction twice.
+- Ownership (IDOR): always verify the authenticated user owns the wallet/user before exposing balances or transfers; unauthorized access returns `403 Forbidden`.
+
+## Testing Standards
+- JUnit 5 + Mockito; unit tests use `@ExtendWith(MockitoExtension.class)`, `@Mock`, and JUnit assertions (see `TransferServiceTest`).
+- Integration tests use `@SpringBootTest` + `@AutoConfigureMockMvc` + MockMvc for full HTTP journeys (registration, login, wallet creation, deposits, transfers, idempotency replay, ownership enforcement).
+- Concurrency tests use multi-threaded simulations to verify `@Version` optimistic-locking behavior (see `TransferConcurrencyTest`).
+- Tests target a real PostgreSQL instance (start with `docker compose up -d`; DB at `localhost:5433`, db `wallet_db`, user `wallet_user`). Run tests with `./mvnw test`.

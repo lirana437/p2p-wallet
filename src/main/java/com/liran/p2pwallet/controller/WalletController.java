@@ -49,6 +49,13 @@ public class WalletController {
         return ResponseEntity.ok(walletService.getWalletsByUserId(userId, currentUser));
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<List<WalletResponse>> getMyWallets(
+            @AuthenticationPrincipal User currentUser
+    ){
+        return ResponseEntity.ok(walletService.getWalletsByUserId(currentUser.getId(), currentUser));
+    }
+
 
 
 }
