@@ -22,7 +22,7 @@ export function LoginPage({onAuthSuccess}:AuthPageProps){
                 throw new Error(`Login error ${response.status}`)
             }
             const data = await response.json()
-            onAuthSuccess(data.token)
+            onAuthSuccess(data)
         }
         catch (err){
             setError(err instanceof Error ? err.message : 'UNKNOWN')
