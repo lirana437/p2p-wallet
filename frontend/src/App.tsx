@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { type AuthResponse } from './types/auth'
+import {DashboardPage} from './pages/DashboardPage'
 
 export function App() {
   const [auth, setAuth] = useState<AuthResponse | null>(() => {
@@ -30,15 +31,7 @@ export function App() {
   }
 
   if (auth) {
-    return (
-      <div style={{ maxWidth: '600px', margin: '50px auto', fontFamily: 'sans-serif' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>My P2P Wallet</h2>
-          <button onClick={handleLogout}>Logout</button>
-        </div>
-        <p>You are logged in! Next step: load wallets here.</p>
-      </div>
-    )
+      return <DashboardPage auth={auth} onLogout={handleLogout} />
   }
   return (
    <div>
