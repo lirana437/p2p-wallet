@@ -23,7 +23,7 @@ export function RegisterPage({onAuthSuccess} : AuthPageProps){
                 throw new Error(`register error ${response.status}`)
             }
             const data = await response.json()
-            onAuthSuccess(data.token)
+            onAuthSuccess(data)
         }
          catch (err){
             setError(err instanceof Error ? err.message : 'UNKNOWN')

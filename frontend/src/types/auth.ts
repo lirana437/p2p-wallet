@@ -1,5 +1,5 @@
 export interface AuthPageProps {
-  onAuthSuccess: (token: string) => void
+  onAuthSuccess: (data: AuthResponse) => void
 }
 
 export interface LoginRequest{
