@@ -25,6 +25,7 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
     const [transferError,setTransferError] = useState<string|null>(null)
     const [transferLoading,setTransferLoading] = useState(false)
     const [transferWalletId,setTransferWalletId] = useState<number | null> (null)
+    const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null)
 
     useEffect(() => {
         const fetchWallets= async() => {
@@ -64,7 +65,11 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
         setDepositError(null)
         setLoadingDeposite(true)
         try{
-            const response = await apiFetch<TransferResponse>("/api/transfers/deposit",{method:'POST',body:JSON.stringify({targetWalletId:walletId,amount:deposit,currency:currency})})
+            const response = await apiFetch<TransferResponse>("/api/transfers/deposit",{method:'POST',
+                headers: {
+                    'Idempotency-Key': idempotencyKey ?? crypto.randomUUID(),
+                },
+                body:JSON.stringify({targetWalletId:walletId,amount:deposit,currency:currency})})
             setWallets((prev) =>
                 prev.map((wallet) =>
                 wallet.id === walletId
@@ -73,6 +78,7 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
                 )
             )
             setDepositingWalletId(null)
+            setIdempotencyKey(null)
             setDeposite(0)
         }
         catch(err){
@@ -89,11 +95,15 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
         setTransferError(null)
         try{
             const response = await apiFetch<TransferResponse>("/api/transfers",{method:'POST' , 
+                headers: {
+                    'Idempotency-Key': idempotencyKey ?? crypto.randomUUID(),
+                },
                 body:JSON.stringify({sourceWalletId:transferWalletId, targetWalletId:transferTarget, amount:transfer, currency:selectedCurrency})})
             setWallets((prev) => prev.map((wallet) => response.sourceWalletId === wallet.id ? {...wallet, balance: wallet.balance-response.amount} : wallet))
             setTransferWalletId(null)
             setTransfer(0)
             setTransferTarget(null)
+            setIdempotencyKey(null)
         }
         catch (err){
             setTransferError(err instanceof Error ? err.message : 'Transfer has failed')
@@ -122,10 +132,13 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
                         <div>balance: {wallet.balance} {wallet.currency}</div>
                         {depositingWalletId !== wallet.id && transferWalletId !== wallet.id &&
                         <button onClick={() => 
-                            {setDeposite(0);setDepositError(null);setDepositingWalletId(wallet.id);setTransferWalletId(null);setIsCreating(false)}}>Deposit</button>}
+                            {setDeposite(0);setDepositError(null);setDepositingWalletId(wallet.id);setTransferWalletId(null);setIsCreating(false);setIdempotencyKey(crypto.randomUUID())}}>Deposit</button>}
                         {depositingWalletId !== wallet.id && transferWalletId !== wallet.id && 
-                        <button onClick={() => 
-                        {setTransferWalletId(wallet.id);setTransfer(0);setTransferError(null);setSelectedCurrency(wallet.currency);setTransferTarget(null);setDepositingWalletId(null);setIsCreating(false)}}>Transfer</button> }
+                            <button onClick={() => 
+                            {setTransferWalletId(wallet.id);setTransfer(0);setTransferError(null);setSelectedCurrency(wallet.currency);setTransferTarget(null);setDepositingWalletId(null);setIsCreating(false);setIdempotencyKey(crypto.randomUUID())}}>
+                                Transfer
+                            </button> 
+                        }
                         {transferWalletId === wallet.id && 
                             <form onSubmit={(e) => handleTransfer(e)}>
                                 <input
