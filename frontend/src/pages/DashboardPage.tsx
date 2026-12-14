@@ -1,5 +1,5 @@
 import { type AuthResponse } from '../types/auth'
-import { type Currency, type WalletResponse } from '../types/wallets'
+import { type TransferResponse, type Currency, type WalletResponse } from '../types/wallets'
 import {useState,useEffect, type SubmitEvent } from 'react'
 import { apiFetch } from '../api/apiClient'
 
@@ -16,6 +16,11 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
     const [selectedCurrency,setSelectedCurrency]=useState<Currency>('ILS')
     const [creatingLoading,setCreatingLoading] = useState(false)
     const [createError,setCreateError] = useState<string | null> (null)
+    const [depositError,setDepositError] = useState<string | null> (null)
+    const [deposit,setDeposite] = useState(0)
+    const [loadingDeposit,setLoadingDeposite] = useState(false)
+    const [depositingWalletId, setDepositingWalletId] = useState<number | null>(null)
+
     useEffect(() => {
         const fetchWallets= async() => {
             try{
@@ -31,6 +36,7 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
         }
         fetchWallets()
     },[])
+
     const handleCreateWallet = async (e:SubmitEvent<HTMLFormElement>)=>{
         e.preventDefault()
         setCreateError(null)
@@ -47,6 +53,32 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
             setCreatingLoading(false)
         }
     }
+
+    const handleDeposit = async (e:SubmitEvent<HTMLFormElement>,currency:Currency,walletId:number)=>{
+        e.preventDefault()
+        setDepositError(null)
+        setLoadingDeposite(true)
+        try{
+            const response = await apiFetch<TransferResponse>("/api/transfers/deposit",{method:'POST',body:JSON.stringify({targetWalletId:walletId,amount:deposit,currency:currency})})
+            setWallets((prev) =>
+                prev.map((wallet) =>
+                wallet.id === walletId
+                ? { ...wallet, balance: wallet.balance + response.amount }
+                : wallet
+                )
+            )
+            setDepositingWalletId(null)
+            setDeposite(0)
+        }
+        catch(err){
+             setDepositError(err instanceof Error ? err.message : 'Failed to deposit')
+        }
+        finally{
+            setLoadingDeposite(false)
+        }
+        
+    }
+
     return(
         <div>
             <button onClick={onLogout}>Logout</button>
@@ -64,6 +96,36 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
                     <div key={wallet.id}>
                         <div>id: {wallet.id} </div>
                         <div>balance: {wallet.balance} {wallet.currency}</div>
+                        {depositingWalletId !== wallet.id &&
+                        <button onClick={() => 
+                            {setDeposite(0);setDepositError(null);setDepositingWalletId(wallet.id)}}>Deposit</button>}
+                        {depositingWalletId === wallet.id && 
+                            <form onSubmit={(e) => handleDeposit(e,wallet.currency,wallet.id)}>
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    value={deposit || ''}
+                                    onChange={(e) => setDeposite(Number(e.target.value))}
+                                    placeholder="Amount"
+                                    required
+                                />
+                                <button type="submit" disabled={loadingDeposit}>
+                                    {loadingDeposit ? 'Depositing...' : 'Confirm'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setDepositingWalletId(null)
+                                        setDepositError(null)
+                                        setDeposite(0)
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                                
+                            </form>}
+                        
                     </div>
                     )
                 }
@@ -82,6 +144,7 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
             }
             {error && <p style={{ color: 'red', marginTop: '12px' }}>{error}</p>}
             {createError && <p style={{ color: 'red', marginTop: '12px' }}>{createError}</p>}
+            {depositError && <p style={{ color: 'red', marginTop: '12px' }}>{depositError}</p>}
         </div>
         
     );
