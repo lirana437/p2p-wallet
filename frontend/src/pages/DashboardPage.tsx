@@ -20,6 +20,11 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
     const [deposit,setDeposite] = useState(0)
     const [loadingDeposit,setLoadingDeposite] = useState(false)
     const [depositingWalletId, setDepositingWalletId] = useState<number | null>(null)
+    const [transfer,setTransfer] = useState(0)
+    const [transferTarget,setTransferTarget] = useState<number | null> (null)
+    const [transferError,setTransferError] = useState<string|null>(null)
+    const [transferLoading,setTransferLoading] = useState(false)
+    const [transferWalletId,setTransferWalletId] = useState<number | null> (null)
 
     useEffect(() => {
         const fetchWallets= async() => {
@@ -76,7 +81,26 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
         finally{
             setLoadingDeposite(false)
         }
-        
+    }
+    
+    const handleTransfer = async(e:SubmitEvent<HTMLFormElement>) => {
+        e.preventDefault()
+        setTransferLoading(true)
+        setTransferError(null)
+        try{
+            const response = await apiFetch<TransferResponse>("/api/transfers",{method:'POST' , 
+                body:JSON.stringify({sourceWalletId:transferWalletId, targetWalletId:transferTarget, amount:transfer, currency:selectedCurrency})})
+            setWallets((prev) => prev.map((wallet) => response.sourceWalletId === wallet.id ? {...wallet, balance: wallet.balance-response.amount} : wallet))
+            setTransferWalletId(null)
+            setTransfer(0)
+            setTransferTarget(null)
+        }
+        catch (err){
+            setTransferError(err instanceof Error ? err.message : 'Transfer has failed')
+        }
+        finally{
+            setTransferLoading(false)
+        }
     }
 
     return(
@@ -96,9 +120,48 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
                     <div key={wallet.id}>
                         <div>id: {wallet.id} </div>
                         <div>balance: {wallet.balance} {wallet.currency}</div>
-                        {depositingWalletId !== wallet.id &&
+                        {depositingWalletId !== wallet.id && transferWalletId !== wallet.id &&
                         <button onClick={() => 
-                            {setDeposite(0);setDepositError(null);setDepositingWalletId(wallet.id)}}>Deposit</button>}
+                            {setDeposite(0);setDepositError(null);setDepositingWalletId(wallet.id);setTransferWalletId(null);setIsCreating(false)}}>Deposit</button>}
+                        {depositingWalletId !== wallet.id && transferWalletId !== wallet.id && 
+                        <button onClick={() => 
+                        {setTransferWalletId(wallet.id);setTransfer(0);setTransferError(null);setSelectedCurrency(wallet.currency);setTransferTarget(null);setDepositingWalletId(null);setIsCreating(false)}}>Transfer</button> }
+                        {transferWalletId === wallet.id && 
+                            <form onSubmit={(e) => handleTransfer(e)}>
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    value={transfer || ''}
+                                    onChange={(e) => setTransfer(Number(e.target.value))}
+                                    placeholder="Amount"
+                                    required
+                                />
+                                   <input
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    value={transferTarget || ''}
+                                    onChange={(e) => setTransferTarget(Number(e.target.value))}
+                                    placeholder="number of wallet"
+                                    required
+                                />
+                                <button type="submit" disabled={transferLoading}>
+                                    {transferLoading ? 'Transfering...' : 'Confirm'}
+                                </button>
+                                 <button
+                                    type="button"
+                                    onClick={() => {
+                                        setTransferWalletId(null)
+                                        setTransferError(null)
+                                        setTransfer(0)
+                                        setTransferTarget(null)
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                                
+                            </form>}
                         {depositingWalletId === wallet.id && 
                             <form onSubmit={(e) => handleDeposit(e,wallet.currency,wallet.id)}>
                                 <input
@@ -129,7 +192,7 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
                     </div>
                     )
                 }
-                {!isCreating && <button onClick={() => setIsCreating(true)}>+ add new wallet</button>}
+                {!isCreating && <button onClick={() => {setIsCreating(true);setDepositingWalletId(null);setTransferWalletId(null)}}>+ add new wallet</button>}
                 {isCreating && 
                     <form onSubmit ={handleCreateWallet}>
                         <select value={selectedCurrency} onChange={(e) => setSelectedCurrency(e.target.value as Currency)}>
@@ -145,6 +208,7 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
             {error && <p style={{ color: 'red', marginTop: '12px' }}>{error}</p>}
             {createError && <p style={{ color: 'red', marginTop: '12px' }}>{createError}</p>}
             {depositError && <p style={{ color: 'red', marginTop: '12px' }}>{depositError}</p>}
+            {transferError && <p style={{ color: 'red', marginTop: '12px' }}>{transferError}</p>}
         </div>
         
     );
