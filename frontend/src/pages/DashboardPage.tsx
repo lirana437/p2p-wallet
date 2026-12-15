@@ -2,6 +2,7 @@ import { type AuthResponse } from '../types/auth'
 import { type TransferResponse, type Currency, type WalletResponse } from '../types/wallets'
 import {useState,useEffect, type SubmitEvent } from 'react'
 import { apiFetch } from '../api/apiClient'
+import { TransactionHistory } from '../components/TransactionHistory'
 
 interface DashboardPageProps {
   auth: AuthResponse
@@ -26,6 +27,7 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
     const [transferLoading,setTransferLoading] = useState(false)
     const [transferWalletId,setTransferWalletId] = useState<number | null> (null)
     const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null)
+    const [historyWalletId, setHistoryWalletId] = useState<number | null>(null)
 
     useEffect(() => {
         const fetchWallets= async() => {
@@ -131,13 +133,45 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
                         <div>id: {wallet.id} </div>
                         <div>balance: {wallet.balance} {wallet.currency}</div>
                         {depositingWalletId !== wallet.id && transferWalletId !== wallet.id &&
-                        <button onClick={() => 
-                            {setDeposite(0);setDepositError(null);setDepositingWalletId(wallet.id);setTransferWalletId(null);setIsCreating(false);setIdempotencyKey(crypto.randomUUID())}}>Deposit</button>}
+                            <button onClick={() => 
+                                {
+                                    setDeposite(0)
+                                    setDepositError(null)
+                                    setDepositingWalletId(wallet.id)
+                                    setTransferWalletId(null)
+                                    setIsCreating(false)
+                                    setIdempotencyKey(crypto.randomUUID())
+                                    setHistoryWalletId(null)
+                                }}>
+                                    Deposit
+                            </button>
+                        }
                         {depositingWalletId !== wallet.id && transferWalletId !== wallet.id && 
                             <button onClick={() => 
-                            {setTransferWalletId(wallet.id);setTransfer(0);setTransferError(null);setSelectedCurrency(wallet.currency);setTransferTarget(null);setDepositingWalletId(null);setIsCreating(false);setIdempotencyKey(crypto.randomUUID())}}>
+                                {
+                                    setTransferWalletId(wallet.id) 
+                                    setTransfer(0)
+                                    setTransferError(null)
+                                    setSelectedCurrency(wallet.currency)
+                                    setTransferTarget(null)
+                                    setDepositingWalletId(null)
+                                    setIsCreating(false)
+                                    setIdempotencyKey(crypto.randomUUID())
+                                    setHistoryWalletId(null)
+                                }}>
                                 Transfer
                             </button> 
+                        }
+                        {   historyWalletId !== wallet.id && 
+                            <button onClick={() => 
+                                {
+                                    setHistoryWalletId(wallet.id)
+                                    setDepositingWalletId(null)
+                                    setTransferWalletId(null)
+                                    setIsCreating(false)
+                                }}>
+                                                        History
+                            </button>
                         }
                         {transferWalletId === wallet.id && 
                             <form onSubmit={(e) => handleTransfer(e)}>
@@ -201,11 +235,22 @@ export function DashboardPage({auth,onLogout}:DashboardPageProps){
                                 </button>
                                 
                             </form>}
+                            {historyWalletId === wallet.id && 
+                                <TransactionHistory walletId={historyWalletId} onClose={() => setHistoryWalletId(null)}/>
+                            }
                         
                     </div>
                     )
                 }
-                {!isCreating && <button onClick={() => {setIsCreating(true);setDepositingWalletId(null);setTransferWalletId(null)}}>+ add new wallet</button>}
+                {!isCreating && <button onClick={() => 
+                    {
+                        setIsCreating(true)
+                        setDepositingWalletId(null)
+                        setTransferWalletId(null)
+                        setHistoryWalletId(null)
+                    }}>
+                        + add new wallet
+                    </button>}
                 {isCreating && 
                     <form onSubmit ={handleCreateWallet}>
                         <select value={selectedCurrency} onChange={(e) => setSelectedCurrency(e.target.value as Currency)}>
