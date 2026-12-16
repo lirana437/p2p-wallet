@@ -23,7 +23,7 @@ export function TransactionHistory({ walletId, onClose }: TransactionHistoryProp
             catch(err){
                 setError(err instanceof Error ? err.message : "Failed to fetch ledger")
             }
-              finally{
+            finally{
                 setLoading(false)
             }
         }
