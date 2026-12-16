@@ -14,8 +14,8 @@ interface WalletCardProps {
 }
 
 export function WalletCard({wallet, activeAction, onActionChange, onBalanceChange,}: WalletCardProps) {
-    const [deposit,setDeposite] = useState(0)
-    const [loadingDeposit,setLoadingDeposite] = useState(false)
+    const [deposit,setDeposit] = useState(0)
+    const [loadingDeposit,setLoadingDeposit] = useState(false)
     const [depositError,setDepositError] = useState<string | null> (null)
 
     const [transfer,setTransfer] = useState(0)
@@ -27,7 +27,7 @@ export function WalletCard({wallet, activeAction, onActionChange, onBalanceChang
     const handleDeposit = async (e:SubmitEvent<HTMLFormElement>)=>{
         e.preventDefault()
         setDepositError(null)
-        setLoadingDeposite(true)
+        setLoadingDeposit(true)
         try{
             const response = await apiFetch<TransferResponse>("/api/transfers/deposit",{method:'POST',
                 headers: {
@@ -36,14 +36,14 @@ export function WalletCard({wallet, activeAction, onActionChange, onBalanceChang
                 body:JSON.stringify({targetWalletId:wallet.id,amount:deposit,currency:wallet.currency})})
             onBalanceChange(wallet.id, wallet.balance + response.amount)
             setIdempotencyKey(null)
-            setDeposite(0)
+            setDeposit(0)
             onActionChange(null)
         }
         catch(err){
                 setDepositError(err instanceof Error ? err.message : 'Failed to deposit')
         }
         finally{
-            setLoadingDeposite(false)
+            setLoadingDeposit(false)
         }
     }
 
@@ -78,7 +78,7 @@ export function WalletCard({wallet, activeAction, onActionChange, onBalanceChang
                 <div>
                     <button
                         onClick={() => {
-                        setDeposite(0)
+                        setDeposit(0)
                         setDepositError(null)
                         setIdempotencyKey(crypto.randomUUID())
                         onActionChange('deposit')
@@ -109,7 +109,7 @@ export function WalletCard({wallet, activeAction, onActionChange, onBalanceChang
                         min="0.01"
                         step="0.01"
                         value={deposit || ''}
-                        onChange={(e) => setDeposite(Number(e.target.value))}
+                        onChange={(e) => setDeposit(Number(e.target.value))}
                         placeholder="Amount"
                         required
                     />
@@ -120,7 +120,7 @@ export function WalletCard({wallet, activeAction, onActionChange, onBalanceChang
                         type="button"
                         onClick={() => {
                         setDepositError(null)
-                        setDeposite(0)
+                        setDeposit(0)
                         setIdempotencyKey(null)
                         onActionChange(null)
                         }}
