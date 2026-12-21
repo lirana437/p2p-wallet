@@ -88,12 +88,13 @@ export function TransactionHistory({
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-[#8a93a6]">
+                <div className="flex items-start justify-between text-[11px] text-[#8a93a6]">
                   <span>
                     Entry #{tran.id} • Transfer #{tran.transferId}
                   </span>
-                  <span>{new Date(tran.createdAt).toLocaleString()}</span>
+                  <span className="shrink-0 whitespace-nowrap">{new Date(tran.createdAt).toLocaleString()}</span>
                 </div>
+                { tran.exchangeRate !=null && tran.exchangeRate !== 1 && <div className="flex items-start text-[11px] text-[#8a93a6]">Exchange Rate 1 to {tran.exchangeRate}</div>}
               </div>
             );
           })}

@@ -4,6 +4,7 @@ import com.liran.p2pwallet.dto.request.CreateWalletRequest;
 import com.liran.p2pwallet.dto.response.WalletResponse;
 import com.liran.p2pwallet.entity.User;
 import com.liran.p2pwallet.entity.Wallet;
+import com.liran.p2pwallet.entity.enums.Currency;
 import com.liran.p2pwallet.exception.DuplicateResourceException;
 import com.liran.p2pwallet.exception.ResourceNotFoundException;
 import com.liran.p2pwallet.repository.WalletRepository;
@@ -71,5 +72,11 @@ public class WalletService {
         if(!currentUser.getId().equals(userId)){
             throw new AccessDeniedException(message);
         }
+    }
+
+    @Transactional(readOnly = true)
+    public Currency getWalletCurrency(Long walletId){
+        Wallet wallet = walletRepository.findById(walletId).orElseThrow(() -> new ResourceNotFoundException("Wallet not found with id:" +walletId));
+        return wallet.getCurrency();
     }
 }

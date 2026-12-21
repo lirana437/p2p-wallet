@@ -34,6 +34,9 @@ export interface TransferResponse{
     targetWalletId:number
     amount:number
     currency:Currency
+    receivedAmount:number
+    targetCurrency:Currency
+    exchangeRate:number
     status:TransferStatus
     createdAt:string
 }
@@ -43,6 +46,7 @@ export interface LedgerEntryResponse{
     walletId:number
     transferId:number
     amount:number
+    exchangeRate:number
     entryType:EntryType
     createdAt:string
 }

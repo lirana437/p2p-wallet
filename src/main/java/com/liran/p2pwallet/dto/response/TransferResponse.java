@@ -21,6 +21,9 @@ public class TransferResponse {
     private Long targetWalletId;
     private BigDecimal amount;
     private Currency currency;
+    private BigDecimal receivedAmount;
+    private Currency targetCurrency;
+    private BigDecimal exchangeRate;
     private TransferStatus status;
     private LocalDateTime createdAt;
 

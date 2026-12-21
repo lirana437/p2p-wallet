@@ -19,6 +19,7 @@ public class LedgerEntryResponse {
     private Long walletId;
     private Long transferId;
     private BigDecimal amount;
+    private BigDecimal exchangeRate;
     private EntryType entryType;
     private LocalDateTime createdAt;
 }

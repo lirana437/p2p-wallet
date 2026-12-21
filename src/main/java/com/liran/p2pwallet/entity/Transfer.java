@@ -32,6 +32,13 @@ public class Transfer {
     @Enumerated(EnumType.STRING)
     @Column(name="currency", nullable = false, length = 3)
     private Currency currency;
+    @Column(name = "received_amount", precision = 19, scale = 4)
+    private BigDecimal receivedAmount;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "target_currency", length = 3)
+    private Currency targetCurrency;
+    @Column(name = "exchange_rate", precision = 19, scale = 6)
+    private BigDecimal exchangeRate;
     @Enumerated(EnumType.STRING)
     @Column(name="status", nullable = false, length = 20)
     private TransferStatus status;
