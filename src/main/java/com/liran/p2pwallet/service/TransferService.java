@@ -5,7 +5,9 @@ import com.liran.p2pwallet.dto.request.CreateTransferRequest;
 import com.liran.p2pwallet.dto.request.DepositRequest;
 import com.liran.p2pwallet.dto.response.LedgerEntryResponse;
 import com.liran.p2pwallet.dto.response.TransferResponse;
+import com.liran.p2pwallet.dto.response.WalletResponse;
 import com.liran.p2pwallet.entity.*;
+import com.liran.p2pwallet.entity.enums.Currency;
 import com.liran.p2pwallet.entity.enums.EntryType;
 import com.liran.p2pwallet.entity.enums.TransferStatus;
 import com.liran.p2pwallet.exception.InsufficientFundsException;
@@ -21,6 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +36,7 @@ public class TransferService {
     private final LedgerEntryRepository ledgerEntryRepository;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
     private final ObjectMapper objectMapper;
+    private final FxService fxService;
 
     private TransferResponse mapToResponse(Transfer transfer){
         return TransferResponse.builder()
@@ -40,6 +45,9 @@ public class TransferService {
                 .targetWalletId(transfer.getTargetWallet().getId())
                 .amount(transfer.getAmount())
                 .currency(transfer.getCurrency())
+                .receivedAmount(transfer.getReceivedAmount())
+                .exchangeRate(transfer.getExchangeRate())
+                .targetCurrency(transfer.getTargetCurrency())
                 .status(transfer.getStatus())
                 .createdAt(transfer.getCreatedAt())
                 .build();
@@ -50,17 +58,21 @@ public class TransferService {
                 .walletId(ledgerEntry.getWallet().getId())
                 .transferId(ledgerEntry.getTransfer().getId())
                 .amount(ledgerEntry.getAmount())
+                .exchangeRate(ledgerEntry.getTransfer().getExchangeRate())
                 .entryType(ledgerEntry.getEntryType())
                 .createdAt(ledgerEntry.getCreatedAt())
                 .build();
     }
 
-    private Transfer mapToEntity(CreateTransferRequest request, Wallet source, Wallet target){
+    private Transfer mapToEntity(CreateTransferRequest request, Wallet source, Wallet target,BigDecimal exchangeRate,BigDecimal receivedAmount){
         return Transfer.builder()
                 .sourceWallet(source)
                 .targetWallet(target)
                 .amount(request.getAmount())
                 .currency(request.getCurrency())
+                .targetCurrency(target.getCurrency())
+                .receivedAmount(receivedAmount)
+                .exchangeRate(exchangeRate)
                 .build();
     }
     private Transfer mapToEntity(DepositRequest request,Wallet target){
@@ -69,13 +81,19 @@ public class TransferService {
                 .targetWallet(target)
                 .amount(request.getAmount())
                 .currency(request.getCurrency())
+                .targetCurrency(target.getCurrency())
+                .receivedAmount(request.getAmount())
+                .exchangeRate(BigDecimal.ONE)
                 .build();
     }
     private LedgerEntry mapToEntity(Transfer transfer,Wallet wallet, EntryType entryType){
+        BigDecimal entryAmount = (entryType == EntryType.DEBIT)
+                ? transfer.getAmount()
+                : transfer.getReceivedAmount();
         return LedgerEntry.builder()
                 .wallet(wallet)
                 .transfer(transfer)
-                .amount(transfer.getAmount())
+                .amount(entryAmount)
                 .entryType(entryType)
                 .build();
     }
@@ -127,17 +145,23 @@ public class TransferService {
         if (existingResponse.isPresent()) {
             return existingResponse.get();
         }
-        if (!source.getCurrency().equals(target.getCurrency()) || !source.getCurrency().equals(request.getCurrency())) {
-            throw new InvalidTransferException("Currency mismatch between wallets and transfer request");
+        if (!source.getCurrency().equals(request.getCurrency())) {
+            throw new InvalidTransferException("Transfer currency must match source wallet currency");
+        }
+        BigDecimal exchangeRate = BigDecimal.ONE;
+        BigDecimal receivedAmount = request.getAmount();
+        if (!source.getCurrency().equals(target.getCurrency())) {
+            exchangeRate = fxService.getExchangeRate(source.getCurrency(),target.getCurrency());
+            receivedAmount=request.getAmount().multiply(exchangeRate).setScale(4, RoundingMode.HALF_UP);
         }
         if(source.getBalance().compareTo(request.getAmount())< 0){
             throw new InsufficientFundsException("Wallet does not have enough funds");
         }
         source.setBalance(source.getBalance().subtract(request.getAmount()));
-        target.setBalance(target.getBalance().add(request.getAmount()));
+        target.setBalance(target.getBalance().add(receivedAmount));
         walletRepository.save(source);
         walletRepository.save(target);
-        Transfer transfer = mapToEntity(request,source,target);
+        Transfer transfer = mapToEntity(request,source,target,exchangeRate,receivedAmount);
         transfer.setStatus(TransferStatus.COMPLETED);
         Transfer savedTransfer =transferRepository.save(transfer);
         TransferResponse transferResponse = mapToResponse(savedTransfer);
@@ -208,7 +232,5 @@ public class TransferService {
             throw new AccessDeniedException(message);
         }
     }
-
-
 
 }

@@ -4,6 +4,7 @@ package com.liran.p2pwallet.controller;
 import com.liran.p2pwallet.dto.request.CreateWalletRequest;
 import com.liran.p2pwallet.dto.response.WalletResponse;
 import com.liran.p2pwallet.entity.User;
+import com.liran.p2pwallet.entity.enums.Currency;
 import com.liran.p2pwallet.service.WalletService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
+
 import java.util.List;
 
 @RestController
@@ -54,6 +56,13 @@ public class WalletController {
             @AuthenticationPrincipal User currentUser
     ){
         return ResponseEntity.ok(walletService.getWalletsByUserId(currentUser.getId(), currentUser));
+    }
+
+    @GetMapping("/{id}/currency")
+    public ResponseEntity<Currency> getWalletCurrency(
+            @PathVariable Long id
+    ){
+        return ResponseEntity.ok(walletService.getWalletCurrency(id));
     }
 
 

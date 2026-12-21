@@ -35,10 +35,12 @@ export function DashboardPage({ auth, onLogout }: DashboardPageProps) {
     fetchWallets();
   }, []);
 
-  const handleBalanceChange = (walletId: number, newBalance: number) => {
+  const handleBalanceChange = (walletId: number, delta: number) => {
     setWallets((prev) =>
       prev.map((wallet) =>
-        wallet.id === walletId ? { ...wallet, balance: newBalance } : wallet,
+        wallet.id === walletId
+          ? { ...wallet, balance: wallet.balance + delta }
+          : wallet,
       ),
     );
   };
@@ -122,7 +124,7 @@ export function DashboardPage({ auth, onLogout }: DashboardPageProps) {
                         action ? { walletId: wallet.id, action } : null,
                       );
                     }}
-                    onBalanceChange={handleBalanceChange}
+                    handleBalanceChange={handleBalanceChange}
                   />
                 ))}
               </div>

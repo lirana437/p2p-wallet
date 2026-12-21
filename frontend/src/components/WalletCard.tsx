@@ -1,6 +1,10 @@
 import { useState, type SubmitEvent } from "react";
 import { apiFetch } from "../api/apiClient";
-import { type TransferResponse, type WalletResponse } from "../types/wallets";
+import {
+  type Currency,
+  type TransferResponse,
+  type WalletResponse,
+} from "../types/wallets";
 import { TransactionHistory } from "./TransactionHistory";
 
 export type WalletAction = "deposit" | "transfer" | "history" | null;
@@ -9,14 +13,14 @@ interface WalletCardProps {
   wallet: WalletResponse;
   activeAction: WalletAction;
   onActionChange: (action: WalletAction) => void;
-  onBalanceChange: (walletId: number, newBalance: number) => void;
+  handleBalanceChange: (walletId: number, receivedAmount: number) => void;
 }
 
 export function WalletCard({
   wallet,
   activeAction,
   onActionChange,
-  onBalanceChange,
+  handleBalanceChange
 }: WalletCardProps) {
   const [deposit, setDeposit] = useState(0);
   const [loadingDeposit, setLoadingDeposit] = useState(false);
@@ -26,6 +30,8 @@ export function WalletCard({
   const [transferTarget, setTransferTarget] = useState<number | null>(null);
   const [transferError, setTransferError] = useState<string | null>(null);
   const [transferLoading, setTransferLoading] = useState(false);
+
+  const [modalCurrency, setModalCurrency] = useState<Currency | null>(null);
 
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
   const handleDeposit = async (e: SubmitEvent<HTMLFormElement>) => {
@@ -47,7 +53,7 @@ export function WalletCard({
           }),
         },
       );
-      onBalanceChange(wallet.id, wallet.balance + response.amount);
+      handleBalanceChange(wallet.id,response.amount);
       setIdempotencyKey(null);
       setDeposit(0);
       onActionChange(null);
@@ -58,8 +64,23 @@ export function WalletCard({
     }
   };
 
-  const handleTransfer = async (e: SubmitEvent<HTMLFormElement>) => {
+  const confirmTransfer = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setTransferError(null);
+    try {
+      const response = await apiFetch<Currency>(
+        `/api/wallets/${transferTarget}/currency`,
+        { method: "GET" },
+      );
+      setModalCurrency(response);
+    } catch (err) {
+      setTransferError(
+        err instanceof Error ? err.message : "Failed to transfer",
+      );
+    }
+  };
+
+  const handleTransfer = async () => {
     setTransferLoading(true);
     setTransferError(null);
     try {
@@ -75,11 +96,13 @@ export function WalletCard({
           currency: wallet.currency,
         }),
       });
-      onBalanceChange(wallet.id, wallet.balance - response.amount);
+      handleBalanceChange(wallet.id, -response.amount);
+      handleBalanceChange(response.targetWalletId,response.receivedAmount);
       setTransfer(0);
       setTransferTarget(null);
       setIdempotencyKey(null);
       onActionChange(null);
+      setModalCurrency(null);
     } catch (err) {
       setTransferError(
         err instanceof Error ? err.message : "Transfer has failed",
@@ -180,9 +203,9 @@ export function WalletCard({
         </form>
       )}
 
-      {activeAction === "transfer" && (
+      {activeAction === "transfer" && !modalCurrency && (
         <form
-          onSubmit={handleTransfer}
+          onSubmit={confirmTransfer}
           className="mt-3 flex flex-col gap-3 rounded-xl border border-[#282f3f] bg-[#12151d] p-4"
         >
           <div className="grid grid-cols-2 gap-2">
@@ -213,7 +236,7 @@ export function WalletCard({
               disabled={transferLoading}
               className="cursor-pointer rounded-full bg-[#ff7c5c] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {transferLoading ? "Transferring..." : "Confirm"}
+              {transferLoading ? "Transferring..." : "Continue"}
             </button>
             <button
               type="button"
@@ -223,6 +246,7 @@ export function WalletCard({
                 setTransferTarget(null);
                 setIdempotencyKey(null);
                 onActionChange(null);
+                setModalCurrency(null);
               }}
               className="cursor-pointer rounded-full border border-[#3b4459] px-4 py-2 text-sm font-medium text-[#8a93a6] transition hover:bg-[#282f3f] hover:text-white"
             >
@@ -230,6 +254,57 @@ export function WalletCard({
             </button>
           </div>
         </form>
+      )}
+      {modalCurrency && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-[#282f3f] bg-[#1c212c] p-6 text-sm text-white shadow-2xl">
+            <h2 className="justify-center flex text-lg font-semibold text-white">
+              Transfer details
+            </h2>
+            <div className="flex flex-col gap-2 rounded-xl border border-[#282f3f] bg-[#12151d] p-4 text-xs text-[#8a93a6]">
+              <div className="flex justify-between">
+                <span>Amount</span>
+                <span className="font-semibold text-white">{transfer}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>To Wallet</span>
+                <span className="font-semibold text-white">
+                  #{transferTarget}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Currency</span>
+                <span className="font-semibold text-[#ff7c5c]">
+                  {modalCurrency}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <button
+                className="cursor-pointer rounded-full bg-[#ff7c5c] px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                type="button"
+                disabled={transferLoading}
+                onClick={handleTransfer}
+              >
+                {transferLoading ? "Loading..." : "Confirm"}
+              </button>
+              <button
+                className="cursor-pointer rounded-full border border-[#3b4459] px-4 py-2.5 text-sm font-medium text-[#8a93a6] transition hover:bg-[#282f3f] hover:text-white"
+                type="button"
+                onClick={() => {
+                  setTransferError(null);
+                  setTransfer(0);
+                  setTransferTarget(null);
+                  setIdempotencyKey(null);
+                  onActionChange(null);
+                  setModalCurrency(null);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {activeAction === "history" && (
