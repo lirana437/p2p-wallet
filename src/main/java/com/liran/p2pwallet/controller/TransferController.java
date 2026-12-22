@@ -7,8 +7,10 @@ import com.liran.p2pwallet.dto.response.LedgerEntryResponse;
 import com.liran.p2pwallet.dto.response.TransferResponse;
 import com.liran.p2pwallet.entity.User;
 import com.liran.p2pwallet.entity.Wallet;
+import com.liran.p2pwallet.entity.enums.Currency;
 import com.liran.p2pwallet.exception.ResourceNotFoundException;
 import com.liran.p2pwallet.repository.WalletRepository;
+import com.liran.p2pwallet.service.FxService;
 import com.liran.p2pwallet.service.TransferService;
 import com.liran.p2pwallet.service.WalletService;
 import jakarta.validation.Valid;
@@ -19,6 +21,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.util.List;
 
@@ -28,6 +31,7 @@ import java.util.List;
 public class TransferController {
 
     private final TransferService transferService;
+    private final FxService fxService;
 
 
     @PostMapping
@@ -78,6 +82,14 @@ public class TransferController {
             @AuthenticationPrincipal User currentUser
     ) {
         return ResponseEntity.ok(transferService.getLedgerEntriesByWalletId(walletId, currentUser));
+    }
+
+    @GetMapping("/fx-rate")
+    public ResponseEntity<BigDecimal> getExchangeRate(
+            @RequestParam Currency from,
+            @RequestParam Currency to
+            ){
+        return ResponseEntity.ok(fxService.getExchangeRate(from,to));
     }
 
 
