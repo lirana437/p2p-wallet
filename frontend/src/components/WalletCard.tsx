@@ -20,7 +20,7 @@ export function WalletCard({
   wallet,
   activeAction,
   onActionChange,
-  handleBalanceChange
+  handleBalanceChange,
 }: WalletCardProps) {
   const [deposit, setDeposit] = useState(0);
   const [loadingDeposit, setLoadingDeposit] = useState(false);
@@ -32,6 +32,7 @@ export function WalletCard({
   const [transferLoading, setTransferLoading] = useState(false);
 
   const [modalCurrency, setModalCurrency] = useState<Currency | null>(null);
+  const [fxRate, setFxRate] = useState<number>(1);
 
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
   const handleDeposit = async (e: SubmitEvent<HTMLFormElement>) => {
@@ -53,7 +54,7 @@ export function WalletCard({
           }),
         },
       );
-      handleBalanceChange(wallet.id,response.amount);
+      handleBalanceChange(wallet.id, response.amount);
       setIdempotencyKey(null);
       setDeposit(0);
       onActionChange(null);
@@ -68,15 +69,27 @@ export function WalletCard({
     e.preventDefault();
     setTransferError(null);
     try {
-      const response = await apiFetch<Currency>(
+      setTransferLoading(true);
+      const targetCurrency = await apiFetch<Currency>(
         `/api/wallets/${transferTarget}/currency`,
         { method: "GET" },
       );
-      setModalCurrency(response);
+      if (wallet.currency !== targetCurrency) {
+        const rate = await apiFetch<number>(
+          `/api/transfers/fx-rate?from=${wallet.currency}&to=${targetCurrency}`,
+        );
+        setFxRate(rate);
+      }
+      else{
+        setFxRate(1);
+      }
+      setModalCurrency(targetCurrency);
     } catch (err) {
       setTransferError(
-        err instanceof Error ? err.message : "Failed to transfer",
+        err instanceof Error ? err.message : "Failed to fetch transfer preview",
       );
+    } finally {
+      setTransferLoading(false);
     }
   };
 
@@ -97,7 +110,7 @@ export function WalletCard({
         }),
       });
       handleBalanceChange(wallet.id, -response.amount);
-      handleBalanceChange(response.targetWalletId,response.receivedAmount);
+      handleBalanceChange(response.targetWalletId, response.receivedAmount);
       setTransfer(0);
       setTransferTarget(null);
       setIdempotencyKey(null);
@@ -236,7 +249,7 @@ export function WalletCard({
               disabled={transferLoading}
               className="cursor-pointer rounded-full bg-[#ff7c5c] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {transferLoading ? "Transferring..." : "Continue"}
+              {transferLoading ? "Loading..." : "Continue"}
             </button>
             <button
               type="button"
@@ -264,7 +277,9 @@ export function WalletCard({
             <div className="flex flex-col gap-2 rounded-xl border border-[#282f3f] bg-[#12151d] p-4 text-xs text-[#8a93a6]">
               <div className="flex justify-between">
                 <span>Amount</span>
-                <span className="font-semibold text-white">{transfer}</span>
+                <span className="font-semibold text-white">
+                  {transfer} {wallet.currency}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>To Wallet</span>
@@ -278,6 +293,22 @@ export function WalletCard({
                   {modalCurrency}
                 </span>
               </div>
+              {wallet.currency !== modalCurrency && (
+                <>
+                  <div className="flex justify-between">
+                    <span>Exchange Rate</span>
+                    <span className="font-semibold text-white">
+                      1 {wallet.currency} = {fxRate} {modalCurrency}
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t border-[#282f3f] pt-2">
+                    <span>Recipient Receives</span>
+                    <span className="font-semibold text-[#ff7c5c]">
+                      {(transfer * fxRate).toFixed(2)} {modalCurrency}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <button
