@@ -13,6 +13,11 @@ export async function apiFetch <T>(endpoint:string , options: RequestInit = {}) 
 
     const response = await fetch(endpoint,{...options,headers})
     if(!response.ok){
+        if (response.status === 401 && !endpoint.startsWith("/api/auth/")) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("auth");
+      window.location.href = "/";
+    }
         const errorData = await response.json().catch(() => null)
         const errorMessage = errorData?.message || `Request failed with status ${response.status}`
         throw new Error(errorMessage)
