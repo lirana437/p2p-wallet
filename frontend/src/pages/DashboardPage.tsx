@@ -5,6 +5,7 @@ import { apiFetch } from "../api/apiClient";
 
 import { CreateWalletForm } from "../components/CreateWalletForm";
 import { WalletCard, type WalletAction } from "../components/WalletCard";
+import { TotalBalanceCard } from "../components/TotalBalanceCard";
 
 interface DashboardPageProps {
   auth: AuthResponse;
@@ -66,6 +67,7 @@ export function DashboardPage({ auth, onLogout }: DashboardPageProps) {
         </div>
       </header>
       <main className="mx-auto max-w-4xl px-6 py-8">
+        {!loading && !error && <TotalBalanceCard wallets={wallets}/>}
         <div className="mb-6 flex items-center justify-between">
           <h3 className="text-lg font-bold text-[#1c212c]">Your Wallets</h3>
           {!isCreating && !loading && !error && (
