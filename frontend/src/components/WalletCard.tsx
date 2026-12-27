@@ -334,6 +334,9 @@ export function WalletCard({
                 Cancel
               </button>
             </div>
+            {transferError && (
+              <p className="rounded-lg bg-[#ff6b6b]/10 px-3 py-2 text-center text-xs text-[#ff6b6b]">{transferError}</p>
+            )}
           </div>
         </div>
       )}
