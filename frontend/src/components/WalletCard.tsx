@@ -68,6 +68,14 @@ export function WalletCard({
   const confirmTransfer = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setTransferError(null);
+    if (wallet.balance < transfer) {
+      setTransferError("Wallet does not have enough funds");
+      return;
+    }
+    if (transferTarget === wallet.id) {
+      setTransferError("Cannot transfer to the same wallet");
+      return;
+    }
     try {
       setTransferLoading(true);
       const targetCurrency = await apiFetch<Currency>(
@@ -79,8 +87,7 @@ export function WalletCard({
           `/api/transfers/fx-rate?from=${wallet.currency}&to=${targetCurrency}`,
         );
         setFxRate(rate);
-      }
-      else{
+      } else {
         setFxRate(1);
       }
       setModalCurrency(targetCurrency);
@@ -335,7 +342,9 @@ export function WalletCard({
               </button>
             </div>
             {transferError && (
-              <p className="rounded-lg bg-[#ff6b6b]/10 px-3 py-2 text-center text-xs text-[#ff6b6b]">{transferError}</p>
+              <p className="rounded-lg bg-[#ff6b6b]/10 px-3 py-2 text-center text-xs text-[#ff6b6b]">
+                {transferError}
+              </p>
             )}
           </div>
         </div>
